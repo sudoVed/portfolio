@@ -1,5 +1,7 @@
 # Portfolio Website - Full Design Document
 
+> Historical design draft. The current implementation and deployment instructions are in [README.md](README.md); the original glass/failure sequence has been retired.
+
 ## Concept Summary
 
 A two-act portfolio experience. Act One is a D&D-themed cinematic intro that establishes personality, surprise, and taste. Act Two is not a fantasy UI and not a static resume page; it becomes a dark spatial workshop that presents Ved as a builder across robotics, machine learning, and full-stack systems.

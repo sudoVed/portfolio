@@ -1,4 +1,5 @@
 import React from "react";
+import {prepareDieAssets} from "../introSession";
 
 export function DieScene({ onReady, dieRef, mappingMode = false }) {
   const wrapperRef = React.useRef(null);
@@ -8,16 +9,21 @@ export function DieScene({ onReady, dieRef, mappingMode = false }) {
     const viewer = viewerRef.current;
     const wrapper = wrapperRef.current;
     if (!viewer || !wrapper) return;
+    prepareDieAssets();
 
     if (mappingMode) {
       dieRef.current = { viewer, wrapper };
       const onLoad = () => onReady();
       viewer.addEventListener("load", onLoad);
+      if (viewer.loaded) onLoad();
       return () => viewer.removeEventListener("load", onLoad);
     }
 
+    let live = true, frame = null;
     wrapper.style.transform = "translateY(-360px)";
     const onLoad = () => {
+      if (!live) return;
+      if (frame !== null) cancelAnimationFrame(frame);
       const model = viewer.model;
       const mat0 = model?.materials?.[0];
       if (mat0) {
@@ -37,10 +43,12 @@ export function DieScene({ onReady, dieRef, mappingMode = false }) {
       const start = performance.now();
       const dur = 2200;
       const step = (now) => {
+        if (!live) return;
+        frame = null;
         const t = Math.min((now - start) / dur, 1);
         const e = 1 - Math.pow(1 - t, 3);
         wrapper.style.transform = `translateY(${-360 * (1 - e)}px)`;
-        if (t < 1) requestAnimationFrame(step);
+        if (t < 1) frame = requestAnimationFrame(step);
         else {
           wrapper.style.transform = "";
           viewer.setAttribute("auto-rotate", "");
@@ -49,10 +57,15 @@ export function DieScene({ onReady, dieRef, mappingMode = false }) {
           onReady();
         }
       };
-      requestAnimationFrame(step);
+      frame = requestAnimationFrame(step);
     };
     viewer.addEventListener("load", onLoad);
-    return () => viewer.removeEventListener("load", onLoad);
+    if (viewer.loaded) onLoad();
+    return () => {
+      live = false;
+      if (frame !== null) cancelAnimationFrame(frame);
+      viewer.removeEventListener("load", onLoad);
+    };
     // react-doctor-disable-next-line react-doctor/exhaustive-deps
   }, [mappingMode]);
 
@@ -61,7 +74,6 @@ export function DieScene({ onReady, dieRef, mappingMode = false }) {
       <model-viewer
         ref={viewerRef}
         src="/assets/d20.glb"
-        ios-src="/assets/d20.usdz"
         camera-controls=""
         interaction-prompt="none"
         auto-rotate-delay="0"

@@ -9,12 +9,26 @@ npm ci
 npm run dev
 ```
 
-The portfolio is at `/`; the standalone contact card is at `/connect` on the same server. To check the production output:
+The portfolio is at `/`; the standalone contact card is at `/connect` on the same server. Select a numbered capability chip to see concrete project evidence and jump to the relevant work panel. The panel surface or its keyboard-accessible project title opens a case study; repository and demo links remain separate.
+
+To check the production output:
 
 ```sh
 npm run build
 npm run preview
 ```
+
+## Regression checks
+
+```sh
+npm run test:portfolio
+```
+
+The tests cover background music focus/visibility, finite navigation sounds, pane audio cancellation, success-only intro outcomes and lifecycle, pointer tilt/reset, pointer-versus-keyboard focus modality, stable reveal targets, reversible card-to-dialog FLIP geometry, ambient frame budgeting, project evidence mappings and QR geometry. Browser verification should additionally exercise the first fast scroll, touch-only capability chips, modal focus/close and the external links.
+
+Performance notes: the three large legacy project images have high-quality WebP alternatives (342,240 bytes total versus 3,771,172 bytes of original PNGs; originals retained as fallbacks). Their dimensions are reserved, with lazy/async decoding and eager promotion for explicit project jumps. The ambient Three.js scene batches the 26 lines into a single draw group, caps background rendering at 60 Hz on desktop / 30 Hz on narrow or coarse devices, and pauses on modal, blur and hidden-tab states. Reduced motion is a static frame. The D20 model preload is retained. The retired glass branch and failure audio are no longer part of the build, eliminating both video preloads and their timing dependency.
+
+The server-delivered HTML contains a readable, semantic version of the portfolio generated from the same profile and project data as the interactive application. On JavaScript load React replaces it; without JavaScript the evidence, results, limitations and repository links remain usable. Both the main website and contact card include canonical/OG metadata and a 1200×630 social share image.
 
 ## Source layout
 
@@ -99,27 +113,11 @@ After deployment, open `/connect` directly and refresh it, check the phone and e
 
 ## Intro Sequence
 
-The site opens with a full-screen intro before the main portfolio is revealed. It plays through two acts.
+The site opens with a full-screen D20 intro on the first visit in a tab session before the main portfolio is revealed. Completion/skip is stored in sessionStorage, so reloads in that tab go straight to the portfolio. The D20 icon on the hero can replay the intro; reduced motion automatically bypasses it. The model and intro-only audio are only fetched for the intro. Background music on a direct portfolio visit waits for a genuine interaction.
 
-### Act 1 — The Die
+### The Die
 
-A 3D icosahedral die (D20) — dark purple-charcoal body, black face numbers — drops into frame from above, decelerating as it lands. It settles and begins slowly rotating on its own. A prompt appears below it: **Roll for Perception**.
-
-Clicking (or pressing Space / Enter) launches the roll. The die briefly winds up in reverse, then launches into a bounce animation — ricocheting off the edges of the viewport at high speed before gradually slowing and snapping to a face. The roll is checked against DC 17.
-
-**On failure (roll 2–16):** The rolled number appears above the word **FAILURE** in deep red with a glowing aura. After a short pause the glass act begins.
-
-**On success (roll 17–19):** The rolled number appears above the word **Success** in gold. Background music starts and the intro dissolves into the portfolio.
-
-**On critical success (roll 20):** Same as success, but the label reads **Critical Success**.
-
-Face 1 is never rolled by design.
-
-### Act 2 — The Glass
-
-Triggered only on a failed roll. The failure fades out and a full-screen video of cracked and shattering glass takes over. A custom hammer cursor replaces the default pointer. Clicking anywhere on the glass triggers the break animation. The crack plays through and the intro dissolves away, revealing the main site beneath it.
-
-On small screens (≤ 569px) a portrait-cropped version of the glass video plays instead of the landscape one.
+The original 3D D20 drops in, rotates and presents **Roll for Perception**. Clicking or pressing Space/Enter winds it up, bounces it against viewport boundaries, slows and lands on a calibrated face. DC 11; the outcome is sampled uniformly from 11 to 20 (inclusive), so every roll succeeds. Rolls 11–19 show **Success**; 20 shows **Critical Success**. After the result hold, background music begins and the intro dissolves into the portfolio. The Portfolio skip button remains available even while the model loads or the roll is in flight.
 
 ### Skip intro
 
@@ -143,7 +141,7 @@ The opening section of the portfolio. A large typographic mark dominates the lef
 
 ### Skills
 
-A horizontal rule introduces a table of five skill groups — *Robotics & Autonomous Systems*, *AI & Machine Learning*, *Computer Vision*, *Software Development*, and *Tools & Infrastructure*. Each row slides in from the left as it enters the viewport. Hovering or focusing a row shifts it right, lights its border gold, and washes it with a faint gold gradient from the left edge. No progress bars or ratings — just plain labels.
+The capability map presents six evidence-backed groups: Machine Learning & Data, Deep Learning & Reinforcement, Computer Vision, Robotics & Autonomous Systems, Programming & Software, and Systems & Performance. Each numbered chip expands to show the projects where that skill was applied, with a short explanation and a smooth jump to the project. All displayed chips have at least one project mapping, and the chess engine’s Web Worker concurrency refers to offloading search from the UI thread, not parallel tree search.
 
 ### Projects
 
@@ -174,7 +172,7 @@ Vite builds both `index.html` and `connect.html`. Both the development server an
 
 ## Sound Design
 
-All audio respects browser autoplay policy — sounds only play after the first user interaction. Audio bytes are prefetched with `fetch()` on page load and decoded through Web Audio when needed. The glass video is preloaded by mounting a hidden `<video preload="auto">` element at the very start of the intro, giving the browser the full duration of the die-roll sequence (~5 s) to buffer it before it is needed.
+All audio respects browser autoplay policy — sounds only play after the first user interaction. Audio bytes are prefetched with `fetch()` on page load and decoded through Web Audio when needed.
 
 The shared audio context pauses when the tab is hidden **or the browser window loses focus** (including switching to another app). It resumes from the same track position only when the page is visible and focused. Loading audio cannot wake an unfocused page; new sound effects are discarded while unfocused. Stopping a pending background start cancels it, preventing an old load from starting another track.
 
@@ -184,9 +182,8 @@ Run `npm run test:audio` for the focus, visibility, and asynchronous-loading reg
 |---|---|
 | Roll button click | woosh2 (launches bounce) |
 | Die hitting viewport wall | impact tick (plays on every bounce, no cooldown) |
-| FAILURE reveal | low failure tone |
 | Success / Critical Success reveal | success tone + background music starts |
-| Hammer click / glass break | glass shatter + background music starts |
+| Project inspection open / close | selected short navigation-derived cues |
 | Skip intro click | woosh + background music starts |
 | Button / link hover | subtle tick |
 | Sidebar nav click | woosh |
@@ -197,7 +194,7 @@ Run `npm run test:audio` for the focus, visibility, and asynchronous-loading reg
 
 ## Interaction Details
 
-- **Cursor** — the cursor is always the default arrow. The only exception is during the glass act, where a hammer emoji replaces it entirely.
+- **Cursor** - the usual cursor is retained; interactive links and controls provide their existing pointer behavior.
 - **Scroll** — the 3D background responds continuously to scroll position. The hero blurs in, section headings translate up, skill rows stagger in horizontally, and project panels blur in. The closing voxel section starts rendering when visible. Each main section occupies at least one full viewport height.
 - **Keyboard** — the die can be rolled with Space or Enter. The skip button is always reachable by tab.
 - **Tap highlight** — the `-webkit-tap-highlight-color` flash is suppressed globally on all interactive elements and throughout the intro sequence for consistent mobile behaviour.

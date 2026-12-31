@@ -1,10 +1,11 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
+import { injectPortfolioHtml } from "./scripts/portfolio-html.js";
 
 export default defineConfig(({ command }) => ({
   base: command === "build" ? "./" : "/",
-  plugins: [react()],
+  plugins: [react(), {name:"portfolio-static-html", transformIndexHtml:{order:"pre",handler:injectPortfolioHtml}}],
   cacheDir: "node_modules/.vite-cache",
   optimizeDeps: {
     include: [

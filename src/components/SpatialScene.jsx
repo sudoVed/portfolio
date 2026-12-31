@@ -1,12 +1,20 @@
 import React from "react";
 import * as THREE from "three";
 import { useReducedMotion } from "../hooks/useReducedMotion";
+import { createSpatialFrameLoop, spatialBudget, frameDamping } from "../spatialLoop";
 
-export function SpatialScene({ activeProject }) {
+export function SpatialScene({ activeProject, suspended = false }) {
   const canvasRef = React.useRef(null);
+  const loopRef = React.useRef(null);
+  const suspendedRef = React.useRef(suspended);
+  suspendedRef.current = suspended;
   const reducedMotion = useReducedMotion();
   const activeProjectRef = React.useRef(activeProject);
   activeProjectRef.current = activeProject;
+
+  React.useLayoutEffect(() => {
+    loopRef.current?.setSuspended(suspended);
+  }, [suspended]);
 
   React.useEffect(() => {
     const canvas = canvasRef.current;
@@ -14,8 +22,13 @@ export function SpatialScene({ activeProject }) {
     const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 100);
     camera.position.set(0, 0, 10);
 
-    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
+    let renderer;
+    try { renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true }); }
+    catch { return undefined; } // CSS backdrop remains usable on unavailable WebGL
+    const coarse = window.matchMedia("(pointer: coarse)");
+    const readBudget = () => spatialBudget(window.innerWidth, window.devicePixelRatio, coarse.matches);
+    let budget = readBudget();
+    renderer.setPixelRatio(budget.pixelRatio);
     renderer.setSize(window.innerWidth, window.innerHeight);
 
     const group = new THREE.Group();
@@ -64,16 +77,17 @@ export function SpatialScene({ activeProject }) {
       scl[i]   = 0.08 + Math.random() * 0.28;
     }
 
-    const lines = new THREE.Group();
+    // Same 26 randomly distributed segments, one draw call instead of 26.
     const lineMaterial = new THREE.LineBasicMaterial({ color: 0x6f674f, transparent: true, opacity: 0.18 });
-    for (let i = 0; i < 26; i += 1) {
-      const pts = [
-        new THREE.Vector3((Math.random() - 0.5) * 13, (Math.random() - 0.5) * 9, -4 - Math.random() * 4),
-        new THREE.Vector3((Math.random() - 0.5) * 13, (Math.random() - 0.5) * 9, -4 - Math.random() * 4),
-      ];
-      lines.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMaterial));
+    const linePositions = new Float32Array(26 * 6);
+    for (let i = 0; i < 52; i++) {
+      linePositions[i * 3] = (Math.random() - 0.5) * 13;
+      linePositions[i * 3 + 1] = (Math.random() - 0.5) * 9;
+      linePositions[i * 3 + 2] = -4 - Math.random() * 4;
     }
-    scene.add(lines);
+    const lineGeometry = new THREE.BufferGeometry();
+    lineGeometry.setAttribute("position", new THREE.BufferAttribute(linePositions, 3));
+    scene.add(new THREE.LineSegments(lineGeometry, lineMaterial));
 
     const lamp = new THREE.PointLight(0xc9a84c, 1.8, 22);
     lamp.position.set(2, 2, 4);
@@ -83,37 +97,51 @@ export function SpatialScene({ activeProject }) {
     const pointer = { x: 0, y: 0 };
     const smooth  = { x: 0, y: 0 };
     const onPointer = (e) => {
-      pointer.x = (e.clientX / window.innerWidth  - 0.5) * 2;
+      if (e.pointerType !== "mouse" || suspendedRef.current || reducedMotion) return;
+      pointer.x = (e.clientX / window.innerWidth - 0.5) * 2;
       pointer.y = (e.clientY / window.innerHeight - 0.5) * -2;
     };
+    let scrollRange = Math.max(document.body.scrollHeight - window.innerHeight, 1);
+    const readScrollRange = () => { scrollRange = Math.max(document.body.scrollHeight - window.innerHeight, 1); };
+    const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(readScrollRange) : null;
+    resizeObserver?.observe(document.body);
     const onResize = () => {
+      const nextBudget = readBudget();
+      if (nextBudget.pixelRatio !== budget.pixelRatio) renderer.setPixelRatio(nextBudget.pixelRatio);
+      budget = nextBudget;
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
+      readScrollRange();
+      loopRef.current?.redraw();
     };
-    window.addEventListener("pointermove", onPointer);
-    window.addEventListener("resize", onResize);
+    window.addEventListener("pointermove", onPointer, { passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
+    coarse.addEventListener?.("change", onResize);
 
     const dummy = new THREE.Object3D();
-    let raf = 0;
 
-    const tick = () => {
-      const scroll = reducedMotion ? 0 : window.scrollY / Math.max(document.body.scrollHeight - window.innerHeight, 1);
+    const draw = (now, frameScale) => {
+      if (!resizeObserver) readScrollRange();
+      const scroll = reducedMotion ? 0 : Math.max(0, Math.min(1, window.scrollY / scrollRange));
+      const pointerDamp = frameDamping(0.09, frameScale);
+      const cameraDamp = frameDamping(0.03, frameScale);
+      const lightDamp = frameDamping(0.08, frameScale);
+      const intensityDamp = frameDamping(0.04, frameScale);
+      const positionDamp = frameDamping(0.12, frameScale);
+      smooth.x += (pointer.x - smooth.x) * pointerDamp;
+      smooth.y += (pointer.y - smooth.y) * pointerDamp;
 
-      smooth.x += (pointer.x - smooth.x) * 0.09;
-      smooth.y += (pointer.y - smooth.y) * 0.09;
+      camera.position.z += (9.5 - scroll * 1.5 - camera.position.z) * cameraDamp;
+      lamp.position.x += (smooth.x * 5 - lamp.position.x) * lightDamp;
+      lamp.position.y += (1.5 + smooth.y * 3 - lamp.position.y) * lightDamp;
+      lamp.intensity += (1.5 + activeProjectRef.current * 0.45 - lamp.intensity) * intensityDamp;
 
-      camera.position.z += (9.5 - scroll * 1.5 - camera.position.z) * 0.03;
-      lamp.position.x += (smooth.x * 5 - lamp.position.x) * 0.08;
-      lamp.position.y += (1.5 + smooth.y * 3 - lamp.position.y) * 0.08;
-      lamp.intensity += (1.5 + activeProjectRef.current * 0.45 - lamp.intensity) * 0.04;
-
-      const now = Date.now();
       let regIdx = 0, accIdx = 0;
 
       for (let i = 0; i < TOTAL; i++) {
-        rotX[i] += spd[i] * (i % 3 ? 1 : -1);
-        rotY[i] += spd[i] * 1.4;
+        rotX[i] += spd[i] * (i % 3 ? 1 : -1) * frameScale;
+        rotY[i] += spd[i] * 1.4 * frameScale;
 
         const depth = (homeZ[i] + 22) / 22;
 
@@ -128,8 +156,8 @@ export function SpatialScene({ activeProject }) {
           const stx = homeX[i] + Math.cos(angle) * r + Math.cos(angle + 1.57) * nudge;
           const sty = homeY[i] + Math.sin(angle) * r * 0.65 + Math.sin(angle + 1.57) * nudge * 0.5 + bob;
 
-          curX[i] += (stx - curX[i]) * 0.12;
-          curY[i] += (sty - curY[i]) * 0.12;
+          curX[i] += (stx - curX[i]) * positionDamp;
+          curY[i] += (sty - curY[i]) * positionDamp;
         }
 
         const tz = homeZ[i] + scroll * depth * 6;
@@ -147,20 +175,26 @@ export function SpatialScene({ activeProject }) {
       accentInst.instanceMatrix.needsUpdate  = true;
 
       renderer.render(scene, camera);
-      raf = window.requestAnimationFrame(tick);
     };
-    tick();
+    const loop = createSpatialFrameLoop({
+      win: window, doc: document, draw, getFps: () => budget.fps,
+      reducedMotion, initialSuspended: suspendedRef.current,
+    });
+    loopRef.current = loop;
 
     return () => {
-      window.cancelAnimationFrame(raf);
+      loop.dispose();
+      loopRef.current = null;
+      resizeObserver?.disconnect();
       window.removeEventListener("pointermove", onPointer);
       window.removeEventListener("resize", onResize);
+      coarse.removeEventListener?.("change", onResize);
       renderer.dispose();
       sharedGeo.dispose();
       fragmentMaterial.dispose();
       accentMaterial.dispose();
       lineMaterial.dispose();
-      lines.children.forEach(l => l.geometry.dispose());
+      lineGeometry.dispose();
       regularInst.dispose();
       accentInst.dispose();
     };

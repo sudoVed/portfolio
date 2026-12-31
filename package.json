@@ -9,6 +9,7 @@
     "preview": "vite preview --host 127.0.0.1 --configLoader runner",
     "deploy": "wrangler deploy",
     "test:audio": "node --experimental-vm-modules --test src/audio.test.js",
+    "test:portfolio": "node --experimental-vm-modules --test src/audio.test.js src/projectMotion.test.js src/introRun.test.js src/introSession.test.js src/projectInput.test.js src/paneMotion.test.js src/spatialLoop.test.js src/data.test.js src/components/voxel-connect/geometry.test.js",
     "doctor": "npx react-doctor@latest"
   },
   "dependencies": {
