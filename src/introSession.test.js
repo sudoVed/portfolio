@@ -20,24 +20,32 @@ test('actual generated head script emits zero intro network elements on repeat o
 });
 
 
-test('early boot script hides fallback before body paint and selects intro/repeat/reduced splash',()=>{
+test('boot gate selects intro/repeat/reduced splash; parser-hidden fallback stays hidden until actual failure',()=>{
   const code=bootHead().match(/<script>([\s\S]+)<\/script>/)[1];
-  function setup({seen=false,reduced=false}={}){
+  function setup({seen=false,reduced=false,blockedStorage=false}={}){
     const classes=new Set(),attrs=new Map(),removed=[],listeners=new Map();let timeout;
+    const fallback={hidden:true,remove:()=>removed.push('portfolio-fallback')};
+    const loader={hidden:true,remove:()=>removed.push('portfolio-loading')};
     const win={addEventListener:(k,fn)=>listeners.set(k,fn),removeEventListener:k=>listeners.delete(k)};
-    const ctx={window:win,sessionStorage:{getItem:()=>seen?'1':null},matchMedia:()=>({matches:reduced}),document:{documentElement:{classList:{add:s=>classes.add(s),remove:s=>classes.delete(s)},setAttribute:(k,v)=>attrs.set(k,v),removeAttribute:k=>attrs.delete(k)},getElementById:id=>({remove:()=>removed.push(id)})},setTimeout:(fn,ms)=>{assert.equal(ms,12000);timeout=fn;return 42},clearTimeout:()=>{timeout=null;}};
-    runInNewContext(code,ctx);return {win,classes,attrs,removed,listeners,expire:()=>timeout?.()};
+    const ctx={window:win,sessionStorage:{getItem:()=>{if(blockedStorage)throw Error('blocked');return seen?'1':null}},matchMedia:()=>({matches:reduced}),document:{documentElement:{classList:{add:s=>classes.add(s),remove:s=>classes.delete(s)},setAttribute:(k,v)=>attrs.set(k,v),removeAttribute:k=>attrs.delete(k)},getElementById:id=>id==='portfolio-fallback'?fallback:loader},setTimeout:(fn,ms)=>{assert.equal(ms,12000);timeout=fn;return 42},clearTimeout:()=>{timeout=null;}};
+    runInNewContext(code,ctx);return {win,classes,attrs,removed,listeners,fallback,expire:()=>timeout?.()};
   }
-  for(const params of [{},{seen:true},{reduced:true}]){const s=setup(params);assert.ok(s.classes.has('portfolio-booting'));assert.equal(s.attrs.get('data-boot-view'),params.seen||params.reduced?'portfolio':'intro');assert.deepEqual(s.removed,[]);s.win.__finishPortfolioBoot();assert.ok(!s.classes.has('portfolio-booting'));assert.deepEqual(s.removed,['portfolio-fallback','portfolio-loading']);s.expire();assert.equal(s.removed.length,2);}
-  const slow=setup();slow.expire();assert.ok(!slow.classes.has('portfolio-booting'));assert.deepEqual(slow.removed,[],'fallback survives timeout');slow.win.__finishPortfolioBoot();assert.deepEqual(slow.removed,['portfolio-fallback','portfolio-loading']);
-  const failed=setup();failed.listeners.get('error')({target:{tagName:'SCRIPT',type:'module',id:'intro-model-viewer'}});assert.ok(failed.classes.has('portfolio-booting'),'die CDN failure must not mask the React skip control');failed.listeners.get('error')({target:{tagName:'SCRIPT',type:'module',id:''}});assert.ok(!failed.classes.has('portfolio-booting'));assert.deepEqual(failed.removed,[],'fallback survives failed entry');
+  for(const params of [{},{seen:true},{reduced:true},{blockedStorage:true}]){const s=setup(params);assert.ok(s.classes.has('portfolio-booting'));assert.equal(s.attrs.get('data-boot-view'),params.seen||params.reduced?'portfolio':'intro');assert.ok(s.fallback.hidden);assert.deepEqual(s.removed,[]);s.win.__finishPortfolioBoot();assert.ok(!s.classes.has('portfolio-booting'));assert.deepEqual(s.removed,['portfolio-fallback','portfolio-loading']);s.expire();assert.equal(s.removed.length,2);}
+  const slow=setup();slow.expire();assert.ok(!slow.classes.has('portfolio-booting'));assert.equal(slow.fallback.hidden,false);assert.deepEqual(slow.removed,[],'fallback survives timeout');slow.win.__finishPortfolioBoot();assert.deepEqual(slow.removed,['portfolio-fallback','portfolio-loading']);
+  const failed=setup();const module=(src,id='')=>({tagName:'SCRIPT',type:'module',id,getAttribute:()=>src});
+  for(const target of [failed.win,module('https://ajax.googleapis.com/ajax/libs/model-viewer/4.2.0/model-viewer.min.js','intro-model-viewer'),module('https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092'),module('/assets/other-module.js'),{tagName:'LINK',type:'',getAttribute:()=>''}]){failed.listeners.get('error')({target});assert.ok(failed.classes.has('portfolio-booting'));assert.ok(failed.fallback.hidden);}
+  failed.listeners.get('error')({target:module('./assets/portfolio-BOMEXoLs.js?boot-fail=1')});assert.ok(!failed.classes.has('portfolio-booting'));assert.equal(failed.fallback.hidden,false);assert.deepEqual(failed.removed,[],'fallback survives confirmed main entry failure');
+  const dev=setup();dev.listeners.get('error')({target:module('/src/main.jsx')});assert.equal(dev.fallback.hidden,false);
 });
 
-test('HTML fallback remains semantic, visible without JS, and boot instructions precede body',()=>{
- const html=injectPortfolioHtml('<html><head><!--portfolio-metadata--></head><body><div id="root"></div><div id="portfolio-fallback"><!--portfolio-static--></div><div id="portfolio-loading" hidden></div></body></html>');
+test('HTML fallback is parser-hidden even without bootstrap, noscript immediately reveals it, and CSS-only deadline is bounded',()=>{
+ const html=injectPortfolioHtml('<html><head><!--portfolio-metadata--></head><body><div id="root"></div><div id="portfolio-fallback" hidden><!--portfolio-static--></div><div id="portfolio-loading" hidden></div></body></html>');
  assert.ok(html.indexOf("classList.add('portfolio-booting')")<html.indexOf('<body>'));
- assert.ok(html.includes('html.portfolio-booting #portfolio-fallback{display:none}'));
- assert.ok(html.includes('<div id="portfolio-fallback"><main class="portfolio-static"'));
+ assert.ok(html.includes('<div id="portfolio-fallback" hidden><main class="portfolio-static"'));
+ assert.ok(html.includes('visibility:hidden;opacity:0;pointer-events:none;animation:portfolio-fallback-deadline 0s 12s forwards'));
+ assert.ok(html.includes('<noscript><style>#portfolio-fallback[hidden]{display:block!important;position:static!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;animation:none!important}'));
  assert.ok(!html.includes('<html class="portfolio-booting"'));
  assert.equal((html.match(/<article>/g)||[]).length,6);
 });
+
+test('static case study order matches results-first interactive layout without invented AMR measurements',()=>{const raw=staticPortfolio();const articles=raw.match(/<article>[\s\S]*?<\/article>/g);assert.equal(articles.length,6);for(let i=0;i<articles.length;i++){const article=articles[i];if(projects[i].details.metrics.length){assert.ok(article.indexOf('<h4>Measured results</h4>')<article.indexOf('<h4>Implementation</h4>'));}else assert.ok(!article.includes('<h4>Measured results</h4>'));}});

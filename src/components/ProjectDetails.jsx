@@ -59,6 +59,16 @@ export function ProjectDetails({ project, opener, card, originRect, onClose }) {
         </header>
         <div className="project-dialog-body">
           <p className="project-dialog-lede">{detail.problem}</p>
+          {detail.metrics.length > 0 && (
+            <section className="project-detail-section">
+              <h3>Measured results</h3>
+              <div className="project-metric-grid">
+                {detail.metrics.map(([value, label]) => (
+                  <div key={label} className="project-metric"><strong>{value}</strong><span>{label}</span></div>
+                ))}
+              </div>
+            </section>
+          )}
           <div className="project-dialog-grid">
             <section className="project-detail-section">
               <h3>Implementation</h3>
@@ -74,16 +84,6 @@ export function ProjectDetails({ project, opener, card, originRect, onClose }) {
             <h3>How it works</h3>
             <ol className="project-detail-flow">{detail.flow.map(step => <li key={step}>{step}</li>)}</ol>
           </section>
-          {detail.metrics.length > 0 && (
-            <section className="project-detail-section">
-              <h3>Measured results</h3>
-              <div className="project-metric-grid">
-                {detail.metrics.map(([value, label]) => (
-                  <div key={label} className="project-metric"><strong>{value}</strong><span>{label}</span></div>
-                ))}
-              </div>
-            </section>
-          )}
           <section className="project-detail-section">
             <h3>Evaluation</h3>
             <p>{detail.evaluation}</p>
