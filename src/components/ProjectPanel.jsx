@@ -1,6 +1,6 @@
 import React from "react";
 import { GithubLogo, Globe } from "@phosphor-icons/react";
-import { playOnce, playWoosh, hoverSrc } from "../audio";
+import { playOnce, playProjectLinkWoosh, hoverSrc } from "../audio";
 import { attachProjectTilt, isHoverPointer } from "../projectMotion";
 import { ProjectVisual } from "./ProjectVisual";
 
@@ -57,12 +57,12 @@ export function ProjectPanel({ project, index, onActive, onOpen, modalOpen, high
             <ProjectVisual type={project.visual} />
             <div className="project-links">
               {project.href && (
-                <a className="project-link" href={project.href} target="_blank" rel="noreferrer" aria-label={`${project.title} repository`} onPointerEnter={hoverSound} onClick={() => playWoosh(0.75)}>
+                <a className="project-link" href={project.href} target="_blank" rel="noreferrer" aria-label={`${project.title} repository`} onPointerEnter={hoverSound} onClick={() => playProjectLinkWoosh(0.75)}>
                   <GithubLogo weight="bold" />
                 </a>
               )}
               {project.href2 && (
-                <a className="project-link" href={project.href2} target="_blank" rel="noreferrer" aria-label={`${project.title} live demo`} onPointerEnter={hoverSound} onClick={() => playWoosh(0.75)}>
+                <a className="project-link" href={project.href2} target="_blank" rel="noreferrer" aria-label={`${project.title} live demo`} onPointerEnter={hoverSound} onClick={() => playProjectLinkWoosh(0.75)}>
                   <Globe weight="bold" />
                 </a>
               )}

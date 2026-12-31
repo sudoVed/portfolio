@@ -9,6 +9,7 @@ import { projects } from "../data";
 import { registerProjectReveals } from "../projectMotion";
 import { visibleCardRect } from "../paneMotion";
 import { observeProjectInput } from "../projectInput";
+import { isSkillJump, scheduleSkillLayout, revealSkillDestination } from "../skillJump";
 import { SpatialScene } from "./SpatialScene";
 import { NavDot } from "./NavDot";
 import { ProjectPanel } from "./ProjectPanel";
@@ -28,6 +29,7 @@ export function Portfolio({onReplayIntro, canReplay = true}) {
   const highlightTimer = React.useRef(null);
   const [activeProject, setActiveProject] = React.useState(0);
   const [selectedSkill, setSelectedSkill] = React.useState(null);
+  const [skillJumpRequest, setSkillJumpRequest] = React.useState(null);
   const [highlightedProject, setHighlightedProject] = React.useState(null);
   const [openProject, setOpenProject] = React.useState(null);
   React.useLayoutEffect(() => {
@@ -74,33 +76,42 @@ export function Portfolio({onReplayIntro, canReplay = true}) {
     return () => { mounted = false; revealContext.revert(); };
   }, [reducedMotion]);
 
-  // Skill evidence is an in-flow disclosure; recompute scroll boundaries once
-  // when its height changes so pending card reveals keep their stable origins.
-  React.useLayoutEffect(() => {
-    const frame = requestAnimationFrame(() => ScrollTrigger.refresh());
-    return () => cancelAnimationFrame(frame);
-  }, [selectedSkill]);
+  // Collapse the in-flow evidence before scrolling. One layout frame refreshes
+  // ScrollTrigger and measures the new destination, then native smooth scroll
+  // starts from the committed layout. A newer selection cancels a queued jump.
+  React.useLayoutEffect(() => scheduleSkillLayout({
+    selectedSkill, request:skillJumpRequest, refresh:()=>ScrollTrigger.refresh(),
+    resolve(project) {
+      const slot=document.getElementById(`project-${project.visual}`);
+      if(!slot)return null;
+      return {slot, image:slot.querySelector(".project-visual img"), title:document.getElementById(`project-title-${project.visual}`)};
+    },
+    onJump(project,target) {
+      playWoosh(0.75);
+      clearTimeout(highlightTimer.current);
+      setHighlightedProject(project.visual);
+      setActiveProject(projects.indexOf(project));
+      revealSkillDestination(target,window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      highlightTimer.current=setTimeout(()=>setHighlightedProject(null),2600);
+    },
+  }), [selectedSkill,skillJumpRequest]);
 
   React.useEffect(() => () => clearTimeout(highlightTimer.current), []);
   React.useLayoutEffect(() => observeProjectInput(siteRef.current), []);
 
+  function selectSkill(skill) {
+    // A new skill interaction supersedes any previous native smooth jump,
+    // even if its layout frame already ran and scrolling is still underway.
+    if (skillJumpRequest) window.scrollTo({top:window.scrollY,left:window.scrollX,behavior:"instant"});
+    setSkillJumpRequest(null);
+    setSelectedSkill(skill);
+  }
+
   function jumpToProject(event, project) {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!isSkillJump(event) || !document.getElementById(`project-${project.visual}`)) return;
     event.preventDefault();
-    const slot = document.getElementById(`project-${project.visual}`);
-    if (!slot) return;
-    const visual = slot.querySelector(".project-visual img");
-    if (visual) visual.loading = "eager";
-    playWoosh(0.75);
-    clearTimeout(highlightTimer.current);
-    setHighlightedProject(project.visual);
-    setActiveProject(projects.indexOf(project));
-    slot.scrollIntoView({
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-      block: "start",
-    });
-    document.getElementById(`project-title-${project.visual}`)?.focus({ preventScroll: true });
-    highlightTimer.current = setTimeout(() => setHighlightedProject(null), 2600);
+    setSkillJumpRequest({project});
+    setSelectedSkill(null);
   }
 
   function inspectProject(project, opener, card) {
@@ -153,7 +164,7 @@ export function Portfolio({onReplayIntro, canReplay = true}) {
             <p>A curated stack of the technologies, frameworks, and engineering domains I use to build real projects.</p>
           </div>
           <p className="skill-instruction">Select a numbered capability to see the projects where I applied it.</p>
-          <SkillMap selectedSkill={selectedSkill} onSelect={setSelectedSkill} onProjectJump={jumpToProject} />
+          <SkillMap selectedSkill={selectedSkill} onSelect={selectSkill} onProjectJump={jumpToProject} />
         </section>
 
         <section className="projects-section" id="projects" aria-labelledby="projects-title">

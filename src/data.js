@@ -20,7 +20,7 @@ export const skills = [
       "PPO",
       "DQN",
       "Reward Modeling",
-      "Self-Play"
+      "Curriculum Learning"
     ]
   },
   {
@@ -42,7 +42,7 @@ export const skills = [
       "Autonomous Navigation",
       "SLAM",
       "Path Planning",
-      "Sensor Fusion",
+      "LiDAR Odometry",
       "Embedded Systems",
       "MuJoCo"
     ]
@@ -93,7 +93,12 @@ export const projects = [
     },
     details: {
       "problem": "Recover athlete positions and identities on a top-down football pitch from ordinary monocular broadcast footage.",
-      "implementation": "Built a modular causal branch and an accuracy-first recorded branch. The latter combines published KIST detection, re-identification and camera models with independently tested team/jersey evidence, temporal smoothing and a 13-feature regularised logistic identity-link verifier. The large detector, OCR and other pretrained weights were reused, not trained from scratch.",
+      "implementation": "Built two branches: a causal YOLOX/ByteTrack baseline and an accuracy-first recorded system that reuses the published KIST vision backbone. The latter combines its detections, calibration and appearance features with independently evaluated attribute fusion, trajectory filtering and identity recovery; the pretrained detector, OCR and other weights were not trained from scratch.",
+      "flow": [
+        "Detect and track athletes in broadcast frames; estimate camera geometry from field markings and map player foot positions onto the pitch.",
+        "Resolve roles, teams and jersey numbers from track-level visual and positional evidence, then smooth pitch trajectories without editing identities.",
+        "Fit a class- and group-balanced L2 logistic model on 13 track-link features, including OSNet appearance evidence; apply guarded segment merges and swaps to recover fragmented IDs."
+      ],
       "metrics": [
         [
           "52.04 GS-HOTA",
@@ -112,7 +117,8 @@ export const projects = [
           "High-frequency map jitter vs prior unsmoothed hybrid"
         ]
       ],
-      "evaluation": "The selected recorded pipeline improved from 51.19 to 52.04 GS-HOTA and 67.84 to 70.10 association accuracy after identity recovery; 111 fragmented track IDs were merged. GS-HOTA is a strict joint tracking, location and identity score, not percentage accuracy.",
+      "evaluation": "Across 58 public validation clips (43,500 input frames; 41,286 scored), identity recovery improved strict GS-HOTA from 51.19 to 52.04 and association accuracy from 67.84 to 70.10. The recorded output merged 111 fragment IDs while preserving every non-ID field. GS-HOTA measures location, detection and identity together, not percent detected.",
+      "challenges": "Camera calibration was a major source of inaccurate pitch positions. The public camera model improved localization, while learned links reduced fragmentation but also increased mixed-identity contamination by 1,290 observations. Jersey recognition and long occlusions remain hard.",
       "limits": "This is a repeatedly used public development-validation benchmark, not the private challenge leaderboard or a live score. Jersey recognition and long gaps remain difficult; no full-match persistent identity result is claimed.",
       "caption": "Anonymised pitch-only output from a selected validation clip. No original broadcast footage."
     },
@@ -138,7 +144,12 @@ export const projects = [
     },
     details: {
       "problem": "Predict the additional flank wear that a cutter develops before the next inspection. Predicting total wear from the previous reading was misleading because adjacent cumulative measurements were already correlated at 0.977.",
-      "implementation": "Compared 63 configurations on public NASA / UC Berkeley milling data. The final model combines a fitted empirical wear curve, the current cutter’s observed history and a Ridge regressor for remaining error. Each training fold selects its own configuration and fits preprocessing without seeing the held-out tool.",
+      "implementation": "The selected regression family uses an empirically fitted wear curve with an initial transient and a power-law progression. The curve is adjusted using a cutter’s observed wear history; Ridge regression estimates the remaining error. Curve fitting, configuration selection and preprocessing occur inside the training folds.",
+      "flow": [
+        "Create 130 inspection-to-inspection growth targets from 15 physical cutter histories; retain missing labels as missing and observed zero/negative changes as recorded.",
+        "Compare 63 configurations using process settings, prior measurements and summaries of six current, vibration and acoustic-emission channels (42 raw sensor features).",
+        "Fit the monotone curve using robust nonlinear least squares, adjust its predicted growth by a regularized history ratio clipped to 0–4, then add the Ridge residual."
+      ],
       "metrics": [
         [
           "0.0296 mm MAE",
@@ -157,7 +168,8 @@ export const projects = [
           "Held-out machining recipe"
         ]
       ],
-      "evaluation": "Used complete tool and recipe groups in nested validation, not random row splits. PCA compressed correlated sensor channels but an anomalous reference damaged generalisation. The simpler history-plus-curve residual model outperformed the tested PCA variants.",
+      "evaluation": "Nested grouped cross-validation holds out complete physical cutters and complete machining recipes. The adaptive residual model improves held-out-cutter growth R² from 0.503 to 0.588; it beats the earlier curve-plus-Ridge model on 10 of 15 cutters, but the paired uncertainty interval includes zero.",
+      "challenges": "The prior and next cumulative wear readings correlate at 0.977, so a total-wear target overstated performance. Sensor PCA also failed badly because one anomalous initial reference yielded extreme relative features; guarded and raw-only PCA improved but still lost to the simpler history model.",
       "limits": "Historical data from one milling setup and small independent tool groups. Requires the last measured wear and planned exposure; not a tool-failure, remaining-life, or deployed monitoring system. No NASA affiliation is claimed.",
       "caption": "Actual held-out measurement transitions and corresponding growth predictions."
     },
@@ -183,7 +195,12 @@ export const projects = [
     },
     details: {
       "problem": "Train a quadruped locomotion policy that keeps walking and recovers after unexpected disturbances.",
-      "implementation": "A single PPO policy for a simulated 15 kg Unitree Go2 in MuJoCo combines parameterised gait generation and residual PD control. Recovery is tested against impulsive mid-gait pushes from eight directions.",
+      "implementation": "A PPO policy trained in MuJoCo controls one simulated Unitree Go2 through a policy-modulated trajectory generator and PD joint control. A structured gait prior gives stable coordination, while the neural policy can retime individual legs during disturbance recovery.",
+      "flow": [
+        "At 50 Hz, the policy receives 60 observation values covering body pose, joint states, velocities, commanded speed, last action and gait phase.",
+        "Its 16 outputs represent 12 joint residuals and four per-leg frequency offsets. A shared trot phase and foot trajectory provide nominal movement; PD position control produces joint torques.",
+        "An off-balance signal reduces gait and height constraints, fading the nominal swing arc and widening phase offsets to allow bracing or recovery steps."
+      ],
       "metrics": [
         [
           "100%",
@@ -198,7 +215,8 @@ export const projects = [
           "75 N recovery on uneven terrain"
         ]
       ],
-      "evaluation": "Recovery is reported under the simulated disturbance conditions above; the policy was trained for locomotion and tested on procedurally generated terrain.",
+      "evaluation": "The final policy was tested with 0.2 s unannounced torso pushes from eight directions during a trot, 24 episodes per condition: 24/24 at 90 N on flat ground; 24/24 at 75 N and 22/24 at 90 N on 0.15 m uneven terrain. Reported training used three million steps for the final run.",
+      "challenges": "Early rewards produced static standing and shuffling rather than gait. A fixed gait clock was too restrictive, so it became a modulated prior. Small-foot collision instability with MuJoCo heightfields led to overlapping box-tile terrain and capsule feet. Sideways pushes on uneven ground caused the remaining falls.",
       "limits": "Simulation only. These results are not evidence of deployment or recovery on a physical Unitree robot.",
       "caption": "Quadruped locomotion project visual; all reported recovery tests are in simulation."
     },
@@ -228,7 +246,12 @@ export const projects = [
     },
     details: {
       "problem": "Create a complete chess engine that runs locally in a browser, rather than querying a backend or wrapping an existing engine.",
-      "implementation": "C++ alpha-beta search with a transposition table, move ordering, quiescence, null-move pruning and late-move reductions. Trained a HalfKP NNUE evaluator in PyTorch; incremental accumulator updates, integer quantisation and WASM SIMD reduce evaluation cost.",
+      "implementation": "The complete C++ chess engine owns rules, legal moves and search; the browser is a thin JavaScript interface. A HalfKP NNUE evaluator was trained in PyTorch on labeled Lichess/Stockfish evaluation data, rather than embedding Stockfish as the engine.",
+      "flow": [
+        "The C++ engine generates moves and searches with alpha-beta, transposition tables, ordering, quiescence, null-move pruning and late-move reductions. A separate Web Worker runs its WASM instance so search does not block the UI.",
+        "HalfKP encodes king-relative piece-square features into two 256-value accumulators; their concatenation feeds 256- and 64-wide layers and a centipawn evaluation.",
+        "Incremental feature updates, integer-quantized weights and WASM SIMD reduce per-node evaluation cost. The default int8 NNU2 weight file is about 10.5 MB compared with about 42 MB for the float format."
+      ],
       "metrics": [
         [
           "3–4×",
@@ -239,7 +262,8 @@ export const projects = [
           "Reported depth-10 NNUE search"
         ]
       ],
-      "evaluation": "Incremental updates were checked bit-exact against full accumulator rebuilds. The browser demo runs the engine without a server-side chess library.",
+      "evaluation": "Incremental and fully rebuilt accumulators were compared bit-for-bit through captures, king moves, promotions and castling. Short tournaments against the hand-crafted evaluator produced 42.5% NNUE score at equal depth 5 and 55% at NNUE depth 6 vs HCE depth 5 (20 games each).",
+      "challenges": "A normal move changes few HalfKP features, but moving the king changes its entire perspective and forces a rebuild. Vectorizing the expensive hidden-layer dot products addressed a separate bottleneck. The handcrafted evaluator remained competitive at equal depth, so NNUE strength is not overstated.",
       "limits": "Search time is hardware, browser and position dependent; depth and timing are not an Elo rating or a guarantee across devices.",
       "caption": "The browser chess engine interface."
     },
@@ -248,8 +272,8 @@ export const projects = [
     title: "Chain Reaction with Reinforcement Learning",
     descriptor: "",
     body:
-      "A reinforcement learning agent trained to play Chain Reaction from scratch using self-play and reward shaping. A fully-convolutional DQN trained over ~10,000 episodes across a four-stage curriculum, with a self-simulation risk filter that evaluates the opponent's best reply before committing to a move. The final agent reaches a 95% win rate vs random, 81.5% vs defensive, and 57% vs greedy opponents.",
-    tags: ["Python", "PyTorch", "Self-Play", "Reward Modeling"],
+      "A reinforcement learning agent trained to play Chain Reaction from scratch using curriculum learning and reward shaping. A fully-convolutional DQN trained over ~10,000 episodes across a four-stage curriculum, with a self-simulation risk filter that evaluates the opponent's best reply before committing to a move. The final agent reaches a 95% win rate vs random, 81.5% vs defensive, and 57% vs greedy opponents.",
+    tags: ["Python", "PyTorch", "Curriculum Learning", "Reward Modeling"],
     href: "https://github.com/sudoVed/chain-reaction",
     href2: "https://chain.vhades.dpdns.org",
     visual: "chain",
@@ -261,13 +285,18 @@ export const projects = [
       "Deep Learning": "Spatial convolutional value function.",
       "Machine Learning": "Curriculum learning and action masking.",
       "Reward Modeling": "Reward shaping for discrete gameplay.",
-      "Self-Play": "Agent training through self-play.",
+      "Curriculum Learning": "Four-stage progression against fixed heuristic opponents.",
       "Model Evaluation": "Win rates against random, defensive and greedy opponents.",
       "Git": "Versioned agent and playable web demo."
     },
     details: {
       "problem": "Learn meaningful tactics in Chain Reaction, where a move can trigger large cascades and an opponent may exploit apparently safe placements.",
-      "implementation": "A fully convolutional DQN with spatial board encoding, reward shaping, action masking and self-play; trained over approximately 10,000 episodes in a four-stage curriculum. Before committing to a move, a self-simulation risk filter considers the opponent’s best reply.",
+      "implementation": "A 6×6 fully convolutional DQN outputs a Q-value per cell. Legal placements are masked, and the same network can evaluate either side by encoding the position from the active player’s perspective. Training progresses through a fixed-opponent curriculum with shaped rewards.",
+      "flow": [
+        "Encode the spatial game state and mask illegal actions; use a shared CNN to score every cell.",
+        "Apply a zero-sum one-step update, negating the opponent’s best next-state Q-value. Train against increasingly difficult heuristic opponents with dense positional and cascade feedback.",
+        "Before choosing a risky move in the midgame, simulate its full cascade and the strongest greedy reply. Block unfavorable exchanges and train on penalties for rejected actions."
+      ],
       "metrics": [
         [
           "95%",
@@ -282,7 +311,8 @@ export const projects = [
           "Vs greedy"
         ]
       ],
-      "evaluation": "Compared the resulting policy against three different heuristic opponents to distinguish basic game competence from tougher tactical play.",
+      "evaluation": "The final checkpoint was evaluated against random, defensive and greedy policies in 200 games per opponent, alternating the starting seat. These are heuristic benchmarks, not a human rating.",
+      "challenges": "Terminal-only rewards were too sparse. Repeatedly punishing the same exposure created noisy learning, so the training pipeline used simulated cascade losses and move filtering instead; stale early-curriculum experiences were removed from the replay buffer.",
       "limits": "The greedy opponent is still difficult; these reported win rates are against the specified opponent types, not an optimal-play or human-rating claim.",
       "caption": "The playable Chain Reaction project."
     },
@@ -291,8 +321,8 @@ export const projects = [
     title: "Autonomous Mobile Robot",
     descriptor: "",
     body:
-      "A fully autonomous mobile robot capable of SLAM, real-time navigation, and goal-directed movement. It utilizes LIDAR to build a live map and plans paths dynamically without human intervention.",
-    tags: ["ROS2", "LIDAR", "Sensor Fusion", "Path Planning"],
+      "Integrated a ROS2 differential-drive mobile robot with LiDAR-based odometry, SLAM, Nav2 goal-directed navigation and a custom Arduino motor-command bridge. The documented workflow includes map creation, localization, teleoperation and autonomous navigation.",
+    tags: ["ROS2", "LIDAR", "LiDAR Odometry", "Path Planning"],
     href: "https://github.com/sudoVed/autonomous-mobile-robot",
     visual: "robot",
     evidence: {
@@ -300,15 +330,21 @@ export const projects = [
       "Autonomous Navigation": "Nav2 goal-directed navigation.",
       "SLAM": "LiDAR-based mapping and localisation.",
       "Path Planning": "Nav2 path planning on the map.",
-      "Sensor Fusion": "LiDAR odometry and robotics sensor integration.",
+      "LiDAR Odometry": "RF2O estimates motion from consecutive LiDAR scans without wheel encoders or IMU.",
       "Embedded Systems": "Raspberry Pi 5 and Arduino motor bridge.",
       "Git": "Versioned autonomous navigation project."
     },
     details: {
       "problem": "Build a goal-directed differential-drive mobile robot that can map its surroundings and navigate autonomously.",
-      "implementation": "Integrated LiDAR odometry/SLAM, Nav2 navigation and a custom ROS2-to-Arduino motor bridge on a Raspberry Pi 5. The bridge connects high-level motion commands with the lower-level differential-drive motor controller.",
+      "implementation": "Integrated ROS 2 Humble on a Raspberry Pi 5 with RPLIDAR A1 scan matching, mapping/localization, Nav2 and a custom motor-command bridge to an Arduino driving an L298N motor driver. Existing ROS packages provide the perception and planning algorithms; the integration and serial bridge connect them to the physical drivetrain.",
+      "flow": [
+        "RPLIDAR produces scans; RF2O compares successive scans for odometry. SLAM Toolbox creates or localizes on a saved map.",
+        "Nav2 plans and follows navigation goals, publishing forward and turn commands. The custom bridge converts them into normalized differential-drive commands sent over USB serial.",
+        "Arduino drives the motors. The bridge’s configured 500 ms command watchdog sends a stop if navigation messages cease. Foxglove provides ROS topic visualization."
+      ],
       "metrics": [],
-      "evaluation": "The project focuses on practical ROS2, sensing and embedded-control integration, supported by the project repository.",
+      "evaluation": "The repository documents mapping, saving a map, localization and navigation workflows, manual teleoperation and the motor bridge. Its 500 ms watchdog is a configuration safeguard, not a measured braking-distance result.",
+      "challenges": "ROS 2 Humble was integrated using a Docker container on Raspberry Pi OS. Scan-derived odometry avoids wheel encoder or IMU requirements, but LiDAR-only localization is not a demonstrated multisensor fusion system.",
       "limits": "No quantitative navigation accuracy, battery-runtime or deployment-scale benchmark is claimed.",
       "caption": "Autonomous mobile robot project visual."
     },

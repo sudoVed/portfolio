@@ -28,7 +28,7 @@ The tests cover background music focus/visibility, finite navigation sounds, pan
 
 Performance notes: the three large legacy project images have high-quality WebP alternatives (342,240 bytes total versus 3,771,172 bytes of original PNGs; originals retained as fallbacks). Their dimensions are reserved, with lazy/async decoding and eager promotion for explicit project jumps. The ambient Three.js scene batches the 26 lines into a single draw group, caps background rendering at 60 Hz on desktop / 30 Hz on narrow or coarse devices, and pauses on modal, blur and hidden-tab states. Reduced motion is a static frame. The D20 model preload is retained. The retired glass branch and failure audio are no longer part of the build, eliminating both video preloads and their timing dependency.
 
-The server-delivered HTML contains a readable, semantic version of the portfolio generated from the same profile and project data as the interactive application. On JavaScript load React replaces it; without JavaScript the evidence, results, limitations and repository links remain usable. Both the main website and contact card include canonical/OG metadata and a 1200×630 social share image.
+The server-delivered HTML contains a readable, semantic version of the portfolio generated from the same profile and project data as the interactive application. A short unobtrusive splash prevents the static document from flashing during normal JavaScript startup. React removes the fallback only after its first layout commit; if the entry script fails or does not mount within 12 seconds the readable fallback is restored. Without JavaScript, the evidence, results, limitations and repository links remain usable. Both the main website and contact card include canonical/OG metadata and a 1200×630 social share image.
 
 ## Source layout
 
@@ -174,7 +174,7 @@ Vite builds both `index.html` and `connect.html`. Both the development server an
 
 All audio respects browser autoplay policy — sounds only play after the first user interaction. Audio bytes are prefetched with `fetch()` on page load and decoded through Web Audio when needed.
 
-The shared audio context pauses when the tab is hidden **or the browser window loses focus** (including switching to another app). It resumes from the same track position only when the page is visible and focused. Loading audio cannot wake an unfocused page; new sound effects are discarded while unfocused. Stopping a pending background start cancels it, preventing an old load from starting another track.
+The background music clock pauses when the document is hidden or window focus is lost, and resumes from the same position only after visibility and focus return. Intro, hover, internal navigation, skip, download and detail-pane sound effects stop immediately on either event; pending decodes are invalidated so old cues cannot resume on return. An interrupted dice roll finishes visually without replaying its remaining soundtrack. Only repository/live-demo hyperlinks from a project card or its detail pane use the separate finite woosh clock that can finish through the tab switch. An unfocused page accepts no new cue, and stale decodes are discarded.
 
 Run `npm run test:audio` for the focus, visibility, and asynchronous-loading regression checks. To check in a browser, start the music, switch tabs, switch to another application while the page remains visible, and return. Music should pause in both cases and resume at the same position.
 
@@ -187,7 +187,8 @@ Run `npm run test:audio` for the focus, visibility, and asynchronous-loading reg
 | Skip intro click | woosh + background music starts |
 | Button / link hover | subtle tick |
 | Sidebar nav click | woosh |
-| Outbound links (GitHub, LinkedIn, Email, Resume) | woosh |
+| Project GitHub / live-demo outbound link | finite independent woosh |
+| Resume download / contact navigation / skill jump | focus-gated woosh |
 | Background music | loops through the main portfolio |
 
 ---

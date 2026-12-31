@@ -2,7 +2,7 @@ import React from "react";
 import { FastForward } from "@phosphor-icons/react";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import {
-  playOnce, playWoosh, playWoosh2, playWall,
+  playIntroCue, playWoosh, playWoosh2, playWall, getIntroCueEpoch, stopIntroCues,
   startBg, stopAllAudio, primeAudio,
   hoverSrc, successSrc,
 } from "../audio";
@@ -19,18 +19,22 @@ export function Intro({ onComplete }) {
   const completeRef = React.useRef(onComplete);
   completeRef.current = onComplete;
   const autoRotateStartRef = React.useRef(null);
+  const rollCueEpoch = React.useRef(null);
+  // If visibility/focus changes during a roll, its remaining visual events
+  // can finish but their old soundtrack must not resume on return.
+  const currentRollCue = () => run.active() && rollCueEpoch.current === getIntroCueEpoch();
   const [phase, setPhase] = React.useState("die");
   const [ready, setReady] = React.useState(false);
   const [rolledFaceNum, setRolledFaceNum] = React.useState(null);
   const reducedMotion = useReducedMotion();
-  React.useEffect(() => () => run.cancel(), [run]);
+  React.useEffect(() => () => { run.cancel(); stopIntroCues(); }, [run]);
   React.useEffect(() => {
     if (reducedMotion) run.finish(() => completeRef.current());
   }, [run, reducedMotion]);
 
   React.useEffect(() => {
     if (phase !== "success" || !run.active()) return;
-    playOnce(successSrc, 0.6, 0, run.active);
+    playIntroCue(successSrc, 0.6, 0, currentRollCue);
     run.after(() => {
       startBg();
       rootRef.current?.classList.add("intro-exiting");
@@ -42,6 +46,7 @@ export function Intro({ onComplete }) {
     if (!ready || phase !== "die") return;
     const { viewer, wrapper } = dieRef.current ?? {};
     if (!viewer || !wrapper || !run.begin()) return;
+    rollCueEpoch.current = getIntroCueEpoch();
     let offby = 0.0;
     if (autoRotateStartRef.current !== null) {
       const elapsed = (performance.now() - autoRotateStartRef.current) / 1000;
@@ -61,7 +66,7 @@ export function Intro({ onComplete }) {
     run.after(() => {
       viewer.removeAttribute("auto-rotate");
       setPhase("rolling");
-      playWoosh2(0.25, run.active);
+      playWoosh2(0.25, currentRollCue);
 
       const initOrbit = viewer.getCameraOrbit();
       const twoPI = Math.PI * 2;
@@ -95,7 +100,7 @@ export function Intro({ onComplete }) {
         if (px < -MAX_X) { px = -MAX_X; vx =  Math.abs(vx) * 0.85; vy += (Math.random() - 0.5) * Math.abs(vx) * 0.4; hitWall = true; }
         if (py > MAX_Y)  { py = MAX_Y;  vy = -Math.abs(vy) * 0.85; vx += (Math.random() - 0.5) * Math.abs(vy) * 0.4; hitWall = true; }
         if (py < -MAX_Y) { py = -MAX_Y; vy =  Math.abs(vy) * 0.85; vx += (Math.random() - 0.5) * Math.abs(vy) * 0.4; hitWall = true; }
-        if (hitWall) playWall(run.active);
+        if (hitWall) playWall(currentRollCue);
         wrapper.style.transform = `translate(${px}px, ${py}px)`;
         spinTheta += SPIN_RATE * dt;
         viewer.setAttribute("camera-orbit", `${spinTheta}rad ${spinPhi}rad 110%`);
@@ -136,7 +141,7 @@ export function Intro({ onComplete }) {
           if (px < -MAX_X) { px = -MAX_X; vx =  Math.abs(vx) * 0.85; vy += (Math.random() - 0.5) * Math.abs(vx) * 0.4; hitWallSnap = true; }
           if (py > MAX_Y)  { py = MAX_Y;  vy = -Math.abs(vy) * 0.85; vx += (Math.random() - 0.5) * Math.abs(vy) * 0.4; hitWallSnap = true; }
           if (py < -MAX_Y) { py = -MAX_Y; vy =  Math.abs(vy) * 0.85; vx += (Math.random() - 0.5) * Math.abs(vy) * 0.4; hitWallSnap = true; }
-          if (hitWallSnap) playWall(run.active);
+          if (hitWallSnap) playWall(currentRollCue);
           wrapper.style.transform = `translate(${px}px, ${py}px)`;
 
           const ease = (v0 - 2) * t * t * t + (3 - 2 * v0) * t * t + v0 * t;
@@ -175,7 +180,7 @@ export function Intro({ onComplete }) {
 
   return (
     <section className="intro" ref={rootRef} aria-label="Portfolio intro">
-      <button type="button" className="skip-intro" onClick={() => run.finish(() => { stopAllAudio(); playWoosh(0.75); startBg(); completeRef.current(); })} onMouseEnter={() => playOnce(hoverSrc, 0.35)} aria-label="Skip to portfolio">
+      <button type="button" className="skip-intro" onClick={() => run.finish(() => { stopIntroCues(); stopAllAudio(); playWoosh(0.75); startBg(); completeRef.current(); })} onMouseEnter={() => playIntroCue(hoverSrc, 0.35)} aria-label="Skip to portfolio">
         <FastForward size={15} weight="bold" />
         <span className="skip-label">Portfolio</span>
       </button>
@@ -192,7 +197,7 @@ export function Intro({ onComplete }) {
             className="roll-button"
             disabled={phase !== "die"}
             onClick={phase === "die" ? (e) => { e.stopPropagation(); roll(); } : undefined}
-            onMouseEnter={phase === "die" ? () => playOnce(hoverSrc, 0.35) : undefined}
+            onMouseEnter={phase === "die" ? () => playIntroCue(hoverSrc, 0.35) : undefined}
           >
             {phase === "die" ? "Roll for Perception" : "Rolling DC 11"}
           </button>

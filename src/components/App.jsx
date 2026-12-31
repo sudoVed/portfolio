@@ -8,6 +8,19 @@ import { startBg, stopAllAudio, primeAudio } from "../audio";
 
 const MAPPING_MODE = false;
 export function App() {
+  // React has committed the actual intro/portfolio DOM; hide the boot splash
+  // and remove the static fallback synchronously before the next paint.
+  React.useLayoutEffect(() => {
+    if (window.__finishPortfolioBoot) window.__finishPortfolioBoot();
+    else {
+      // If a browser policy blocks the inline bootstrap but allows React,
+      // still avoid leaving two readable portfolio documents on screen.
+      document.getElementById("portfolio-fallback")?.remove();
+      document.getElementById("portfolio-loading")?.remove();
+      document.documentElement.classList.remove("portfolio-booting");
+      document.documentElement.removeAttribute("data-boot-view");
+    }
+  }, []);
   const reducedMotion = useReducedMotion();
   const [introDone,setIntroDone] = React.useState(() => !shouldShowIntro(reducedMotion,safeSessionStorage()));
   const complete = React.useCallback(() => { rememberIntro(safeSessionStorage());setIntroDone(true); }, []);

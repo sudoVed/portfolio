@@ -799,6 +799,8 @@ main {
   opacity: 0;
 }
 
+.project-dialog[autofocus]:focus { outline: none; }
+
 .project-dialog-content { min-width: 0; }
 
 .project-dialog-header {
@@ -887,10 +889,15 @@ main {
 .project-metric strong { color: var(--text); font-size: clamp(1.05rem, 2.35vw, 1.5rem); }
 .project-metric span { color: var(--muted); font-size: 0.84rem; line-height: 1.45; }
 
-.project-detail-limits {
-  border-left: 2px solid rgba(201, 168, 76, 0.5);
-  padding-left: 0.9rem;
+.project-detail-flow {
+  margin: 0;
+  padding-left: 1.35rem;
+  display: grid;
+  gap: .65rem;
+  line-height: 1.65;
+  color: var(--muted);
 }
+.project-detail-flow li::marker { color: var(--gold); }
 
 .project-dialog-actions {
   display: flex;

@@ -9,6 +9,9 @@ test("all six case studies have unique stable project keys, links and evidence",
   for (const p of projects) {
     assert.ok(p.details.problem && p.details.implementation && p.details.evaluation && p.details.limits);
     assert.ok(Array.isArray(p.details.metrics));
+    assert.equal(p.details.flow.length,3);
+    assert.ok(p.details.flow.every(step=>step.length>40));
+    assert.ok(p.details.challenges.length>80);
     assert.match(p.href, /^https:\/\/github\.com\/sudoVed\//);
     for (const [skill, evidence] of Object.entries(p.evidence)) {
       assert.ok(names.has(skill), skill);
@@ -63,4 +66,14 @@ test("capabilities are split into focused groups with no duplicate skills", () =
   assert.deepEqual(getSkillProjects("PPO").map(item => item.project.visual), ["stride"]);
   assert.deepEqual(getSkillProjects("DQN").map(item => item.project.visual), ["chain"]);
   assert.deepEqual(getSkillProjects("MuJoCo").map(item => item.project.visual), ["stride"]);
+});
+
+
+test('corrected case studies preserve reported methods and avoid overstating unsupported skills',()=>{
+ const names=skills.flatMap(g=>g.items);assert.ok(!names.includes('Self-Play'));assert.ok(!names.includes('Sensor Fusion'));
+ assert.deepEqual(getSkillProjects('Curriculum Learning').map(x=>x.project.visual),['chain']);
+ assert.deepEqual(getSkillProjects('LiDAR Odometry').map(x=>x.project.visual),['robot']);
+ const chain=projects.find(p=>p.visual==='chain');assert.match(chain.details.evaluation,/200 games per opponent/);
+ assert.match(chain.details.implementation,/fixed-opponent curriculum/);
+ const robot=projects.find(p=>p.visual==='robot');assert.match(robot.details.challenges,/LiDAR-only/);assert.match(robot.details.flow.join(' '),/500 ms/);
 });

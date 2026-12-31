@@ -11,6 +11,7 @@ export { hoverSrc, successSrc };
 
 let ctx = null;
 let pageFocused = document.hasFocus();
+let focusEpoch = 0;
 
 function isAudioActive() {
   return pageFocused && !document.hidden && document.hasFocus();
@@ -63,15 +64,28 @@ function playBuffer(buffer, volume = 1, startOffset = 0, loop = false, ac = getC
   return { source, gain };
 }
 
+// Ordinary UI effects must never resume a suspended tail or decode across a
+// focus loss. Only deliberate outbound project hyperlinks get the separate clock.
+const ordinarySounds = new Map();
+function stopOrdinarySounds() {
+  for(const [source,finish] of ordinarySounds){try{source.stop();}catch{}finish();}
+}
 export async function playOnce(src, volume = 1, startTime = 0, current = () => true) {
   if (!isAudioActive() || !current()) return;
-  getCtx();
-  const buf = await loadBuffer(src);
-  if (!isAudioActive() || !current()) return;
-  playBuffer(buf, volume, startTime);
+  const epoch = focusEpoch;
+  const acceptedAt = performance.now();
+  try {
+    const ac=getCtx();
+    const buf=await loadBuffer(src,ac);
+    if (epoch !== focusEpoch || !isAudioActive() || !current() || performance.now()-acceptedAt > 250) return;
+    const {source,gain}=playBuffer(buf,volume,startTime,false,ac);
+    const finish=()=>{if(ordinarySounds.delete(source))gain.disconnect();};
+    ordinarySounds.set(source,finish);source.onended=finish;
+  } catch {}
 }
+export function playWoosh(volume = 1) {return playOnce(wooshSrc,volume,0.4);}
 
-// A click whoosh is a deliberate, finite sound (often opening a new tab).
+// An outbound project hyperlink whoosh is a deliberate, finite sound.
 // A separate clock lets it finish naturally without ever waking the background
 // music or allowing ordinary hover/intro effects to play while unfocused.
 let clickCtx = null;
@@ -98,7 +112,7 @@ function discardStaleClicks() {
   }
 }
 
-export async function playWoosh(volume = 1) {
+export async function playProjectLinkWoosh(volume = 1) {
   // Only requests initiated while visible and focused may finish after blur;
   // a pending decode from that click is allowed, but no new request is accepted.
   if (!isAudioActive()) return;
@@ -110,7 +124,7 @@ export async function playWoosh(volume = 1) {
     const buf = await loadBuffer(wooshSrc, ac);
     // An ordinary decode should be quick; a deferred/stalled background
     // request is not permission to play a click much later on return.
-    if (performance.now() - acceptedAt > 1500) return;
+    if (performance.now() - acceptedAt > 250) return;
     const { source, gain } = playBuffer(buf, volume, 0.4, false, ac);
     const finish = () => {
       if (!clickSounds.delete(source)) return;
@@ -167,8 +181,34 @@ export async function playPaneCue(direction) {
     source.onended = finish;
   } catch {}
 }
-export function playWoosh2(volume, current) { playOnce(woosh2Src, volume, 0.1, current); }
-export function playWall(current) { playOnce(wallSrc, 0.5, 0, current); }
+// Unlike navigation, intro cues are synchronized to visual events. Never
+// suspend a cue and replay its unfinished tail after the user comes back.
+let introCueEpoch = 0;
+const introSounds = new Map();
+export const getIntroCueEpoch = () => introCueEpoch;
+export function stopIntroCues() {
+  introCueEpoch++;
+  for (const [source, finish] of introSounds) {
+    try { source.stop(); } catch {}
+    finish();
+  }
+}
+export async function playIntroCue(src, volume = 1, offset = 0, current = () => true) {
+  if (!isAudioActive() || !current()) return;
+  const epoch = introCueEpoch;
+  const acceptedAt = performance.now();
+  try {
+    const ac = getCtx();
+    const buffer = await loadBuffer(src, ac);
+    if (epoch !== introCueEpoch || !isAudioActive() || !current() || performance.now()-acceptedAt > 250) return;
+    const {source,gain} = playBuffer(buffer, volume, offset, false, ac);
+    const finish = () => { if (introSounds.delete(source)) gain.disconnect(); };
+    introSounds.set(source, finish);
+    source.onended = finish;
+  } catch {}
+}
+export function playWoosh2(volume, current) { return playIntroCue(woosh2Src, volume, 0.1, current); }
+export function playWall(current) { return playIntroCue(wallSrc, 0.5, 0, current); }
 
 let bgSource = null;
 let bgGain = null;
@@ -214,13 +254,21 @@ export function stopAllAudio() {
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden || !document.hasFocus()) cancelPaneSounds(false);
+  if (document.hidden || !document.hasFocus()) {
+    focusEpoch++;
+    stopOrdinarySounds();
+    cancelPaneSounds(false);
+    stopIntroCues();
+  }
   syncAudioFocus();
   discardStaleClicks();
 });
 window.addEventListener("blur", () => {
   pageFocused = false;
+  focusEpoch++;
+  stopOrdinarySounds();
   cancelPaneSounds(false);
+  stopIntroCues();
   syncAudioFocus();
 });
 window.addEventListener("focus", () => {

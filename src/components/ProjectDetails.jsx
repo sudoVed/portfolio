@@ -1,8 +1,9 @@
 import React from "react";
 import { X, GithubLogo, Globe, ArrowUpRight } from "@phosphor-icons/react";
-import { playOnce, playWoosh, hoverSrc, playPaneCue } from "../audio";
+import { playOnce, playProjectLinkWoosh, hoverSrc, playPaneCue } from "../audio";
 import { isHoverPointer } from "../projectMotion";
 import { connectPaneMotion } from "../paneMotion";
+import {openProjectDialogViewport,usesTouchDialogOpen} from "../dialogViewport";
 import { ProjectVisual } from "./ProjectVisual";
 
 export function ProjectDetails({ project, opener, card, originRect, onClose }) {
@@ -17,19 +18,7 @@ export function ProjectDetails({ project, opener, card, originRect, onClose }) {
     const dialog = dialogRef.current;
     const content = contentRef.current;
     if (!dialog || !content) return undefined;
-    const root = document.documentElement;
-    const overflow = root.style.overflow;
-    const gutter = root.style.scrollbarGutter;
-    const scroll = { left: window.scrollX, top: window.scrollY };
-    // Cancel a still-running smooth jump without changing its current position.
-    window.scrollTo({ ...scroll, behavior: "instant" });
-    root.style.scrollbarGutter = "stable";
-    root.style.overflow = "hidden";
-    dialog.dataset.panePhase = "preparing";
-    dialog.showModal();
-    closeRef.current?.focus({ preventScroll: true });
-    if (window.scrollX !== scroll.left || window.scrollY !== scroll.top)
-      window.scrollTo({ ...scroll, behavior: "instant" });
+    const closeViewport=openProjectDialogViewport({dialog,closeButton:closeRef.current,opener,touchOpen:usesTouchDialogOpen(card)});
 
     const motion = connectPaneMotion({
       dialog, content, originRect, card,
@@ -39,14 +28,7 @@ export function ProjectDetails({ project, opener, card, originRect, onClose }) {
     return () => {
       motion.dispose();
       motionRef.current = null;
-      // Preserve the actual locked viewport, including any orientation change.
-      const locked = { left: window.scrollX, top: window.scrollY };
-      if (dialog.open) dialog.close();
-      root.style.overflow = overflow;
-      root.style.scrollbarGutter = gutter;
-      opener?.focus({ preventScroll: true });
-      if (window.scrollX !== locked.left || window.scrollY !== locked.top)
-        window.scrollTo({ ...locked, behavior: "instant" });
+      closeViewport();
     };
   }, [opener, card, originRect]);
 
@@ -88,6 +70,10 @@ export function ProjectDetails({ project, opener, card, originRect, onClose }) {
               <figcaption>{detail.caption}</figcaption>
             </figure>
           </div>
+          <section className="project-detail-section">
+            <h3>How it works</h3>
+            <ol className="project-detail-flow">{detail.flow.map(step => <li key={step}>{step}</li>)}</ol>
+          </section>
           {detail.metrics.length > 0 && (
             <section className="project-detail-section">
               <h3>Measured results</h3>
@@ -102,15 +88,19 @@ export function ProjectDetails({ project, opener, card, originRect, onClose }) {
             <h3>Evaluation</h3>
             <p>{detail.evaluation}</p>
           </section>
-          <section className="project-detail-section project-detail-limits">
+          <section className="project-detail-section">
+            <h3>Engineering challenges</h3>
+            <p>{detail.challenges}</p>
+          </section>
+          <section className="project-detail-section">
             <h3>Scope &amp; limitations</h3>
             <p>{detail.limits}</p>
           </section>
           <div className="project-dialog-actions">
-            <a href={project.href} target="_blank" rel="noreferrer" onPointerEnter={hoverSound} onClick={() => playWoosh(0.75)}>
+            <a href={project.href} target="_blank" rel="noreferrer" onPointerEnter={hoverSound} onClick={() => playProjectLinkWoosh(0.75)}>
               <GithubLogo weight="bold" aria-hidden="true" /> View repository <ArrowUpRight aria-hidden="true" />
             </a>
-            {project.href2 && <a href={project.href2} target="_blank" rel="noreferrer" onPointerEnter={hoverSound} onClick={() => playWoosh(0.75)}>
+            {project.href2 && <a href={project.href2} target="_blank" rel="noreferrer" onPointerEnter={hoverSound} onClick={() => playProjectLinkWoosh(0.75)}>
               <Globe weight="bold" aria-hidden="true" /> Run live demo <ArrowUpRight aria-hidden="true" />
             </a>}
           </div>

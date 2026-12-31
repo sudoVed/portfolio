@@ -8,6 +8,7 @@ function setup({ reduced = false, hidden = false } = {}) {
   const media = Object.assign(new EventTarget(), { matches: reduced });
   const win = Object.assign(new EventTarget(), {
     innerWidth: 1200, innerHeight: 800,
+    visualViewport: new EventTarget(),
     matchMedia: () => media,
     getComputedStyle: target => target.currentStyle,
   });
@@ -162,3 +163,6 @@ test("stress: 240 rapid pane sequences, partial mobile origins, viewport changes
 
 
 test('partly visible mobile card is the full destination, not squeezed to the visible area',()=>{const s=setup();s.win.innerWidth=390;s.win.innerHeight=844;s.card.bounds=rect(10,-180,370,950);s.dialog.bounds=rect(0,0,390,844);s.motion.close();const geometry=s.dialog.animations[1].keyframes;assert.equal(geometry.at(-1).transform,paneFlipTransform(s.card.bounds,s.dialog.bounds));assert.equal(geometry.length,2);s.dialog.animations[1].finish();assert.equal(s.closed(),1);});
+
+
+test('mobile visual viewport resize settles opening/closing safely, including toolbar changes',()=>{const s=setup();s.win.visualViewport.dispatchEvent(new Event('resize'));assert.equal(s.dialog.dataset.panePhase,'open');assert.ok(s.dialog.animations[0].cancelled);s.motion.close();s.win.visualViewport.dispatchEvent(new Event('resize'));assert.equal(s.closed(),1);assert.equal(s.dialog.dataset.panePhase,'closed');s.motion.dispose();s.win.visualViewport.dispatchEvent(new Event('resize'));assert.equal(s.closed(),1);});

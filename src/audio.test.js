@@ -131,7 +131,7 @@ test("a click whoosh finishes while hidden without advancing or waking the backg
   await audio.startBg();
   const bg = contexts[0];
   bg.advance(12);
-  await audio.playWoosh(0.75);
+  await audio.playProjectLinkWoosh(0.75);
   const click = contexts[1];
   assert.equal(click.sources.length, 1);
   assert.deepEqual(click.sources[0].startArgs, [0, 0.4]);
@@ -145,7 +145,7 @@ test("a click whoosh finishes while hidden without advancing or waking the backg
   click.advance(5);
   assert.equal(bg.currentTime, 12);
   assert.equal(click.currentTime, 5);
-  await audio.playWoosh(0.75); // a new hidden-page request is not accepted
+  await audio.playProjectLinkWoosh(0.75); // a new hidden-page request is not accepted
   assert.equal(click.sources.length, 1);
   click.sources[0].end();
   assert.equal(click.state, "suspended");
@@ -160,7 +160,7 @@ test("a click whoosh finishes while hidden without advancing or waking the backg
 
 test("an accepted click may finish decoding after blur; unrelated audio never starts", async () => {
   const { audio, window, contexts, decodes } = await setup({ deferredDecode: true });
-  const clickRequest = audio.playWoosh();
+  const clickRequest = audio.playProjectLinkWoosh();
   await new Promise(setImmediate);
   window.dispatchEvent(new Event("blur"));
   decodes.shift()({});
@@ -175,8 +175,8 @@ test("an accepted click may finish decoding after blur; unrelated audio never st
 
 test("overlapping click sounds keep the separate clock alive only until both end", async () => {
   const { audio, window, contexts } = await setup();
-  await audio.playWoosh();
-  await audio.playWoosh();
+  await audio.playProjectLinkWoosh();
+  await audio.playProjectLinkWoosh();
   const click = contexts[0];
   window.dispatchEvent(new Event("blur"));
   click.sources[0].end();
@@ -189,7 +189,7 @@ test("overlapping click sounds keep the separate clock alive only until both end
 test("a browser-throttled or expired click cannot resume when the tab becomes visible again", async () => {
   const { audio, document, window, contexts, advanceWall } = await setup();
   await audio.startBg();
-  await audio.playWoosh();
+  await audio.playProjectLinkWoosh();
   const [bg, click] = contexts;
   document.hidden = true;
   document.dispatchEvent(new Event("visibilitychange"));
@@ -210,7 +210,7 @@ test("a browser-throttled or expired click cannot resume when the tab becomes vi
 
 test("a stalled click decode expires rather than playing old navigation audio on return", async () => {
   const { audio, window, contexts, decodes, advanceWall } = await setup({ deferredDecode: true });
-  const request = audio.playWoosh();
+  const request = audio.playProjectLinkWoosh();
   await new Promise(setImmediate);
   window.dispatchEvent(new Event("blur"));
   advanceWall(2100);
@@ -268,7 +268,7 @@ test("pane cue with slow decode is not played late",async()=>{
 
 test("skipping the intro invalidates a deferred roll or success cue",async()=>{
   const {audio,contexts,decodes}=await setup({deferredDecode:true});
-  let active=true;const pending=audio.playOnce(audio.successSrc,.6,0,()=>active);await new Promise(setImmediate);
+  let active=true;const pending=audio.playIntroCue(audio.successSrc,.6,0,()=>active);await new Promise(setImmediate);
   active=false;decodes.shift()({duration:.4});await pending;assert.equal(contexts[0].sources.length,0);
 });
 
@@ -279,4 +279,42 @@ test('return-session audio priming omits intro and large background assets; simu
  assert.equal(fetches.length,4);assert.equal(new Set(fetches).size,4);assert.ok(fetches.every(s=>!s.includes('bg.mp3')&&!s.includes('success.mp3')&&!s.includes('dice-hitting-wall')&&!s.includes('woosh2.mp3')));assert.equal(contexts.length,0);
  await audio.primeAudio('intro');assert.equal(fetches.filter(p=>p.includes('success.mp3')).length,1);assert.ok(!fetches.some(p=>p.includes('bg.mp3')));
  await audio.primeAudio('background');assert.ok(fetches.some(p=>p.includes('bg.mp3')));assert.equal(contexts.length,0);
+});
+
+
+test('intro wall, roll and success cues immediately stop on blur/hidden, background pauses and nav remains independent',async()=>{
+ const {audio,window,document,contexts}=await setup();await audio.startBg();await audio.playWall();await audio.playWoosh2(.25);await audio.playIntroCue(audio.successSrc,.6);await audio.playProjectLinkWoosh(.75);
+ const main=contexts[0],nav=contexts[1];assert.equal(main.sources.length,4);assert.equal(nav.sources.length,1);
+ window.dispatchEvent(new Event('blur'));assert.equal(main.state,'suspended');assert.ok(main.sources.slice(1).every(s=>s.stopped));assert.equal(main.sources[0].stopped,undefined);assert.equal(nav.sources[0].stopped,undefined);
+ window.dispatchEvent(new Event('focus'));assert.equal(main.state,'running');assert.equal(main.sources.length,4);
+ await audio.playWall();const fresh=main.sources.at(-1);document.hidden=true;document.dispatchEvent(new Event('visibilitychange'));assert.equal(fresh.stopped,true);document.hidden=false;document.dispatchEvent(new Event('visibilitychange'));assert.equal(main.sources.length,5);
+});
+
+test('blur-return before intro decode resolves invalidates both pending cues and entire interrupted roll epoch',async()=>{
+ const {audio,window,document,contexts,decodes}=await setup({deferredDecode:true});const roll=audio.getIntroCueEpoch(), current=()=>roll===audio.getIntroCueEpoch();
+ const a=audio.playWall(current);await new Promise(setImmediate);window.dispatchEvent(new Event('blur'));window.dispatchEvent(new Event('focus'));decodes.shift()({duration:.5});await a;assert.equal(contexts[0].sources.length,0);
+ await audio.playWall(current);await audio.playWoosh2(.25,current);await audio.playIntroCue(audio.successSrc,.6,0,current);assert.equal(decodes.length,0);assert.equal(contexts[0].sources.length,0);
+ const fresh=audio.playWall();await fresh;assert.equal(contexts[0].sources.length,1);
+ const b=audio.playIntroCue(audio.successSrc,.6);await new Promise(setImmediate);document.hidden=true;document.dispatchEvent(new Event('visibilitychange'));document.hidden=false;document.dispatchEvent(new Event('visibilitychange'));decodes.shift()({duration:.6});await b;assert.equal(contexts[0].sources.length,1);
+});
+
+test('stalled intro cue and a hover decode crossing blur-return do not replay late',async()=>{
+ const {audio,window,contexts,decodes,advanceWall}=await setup({deferredDecode:true});const a=audio.playWall();await new Promise(setImmediate);advanceWall(400);decodes.shift()({duration:.5});await a;assert.equal(contexts[0].sources.length,0);
+ const b=audio.playOnce(audio.hoverSrc);await new Promise(setImmediate);window.dispatchEvent(new Event('blur'));window.dispatchEvent(new Event('focus'));decodes.shift()({duration:.4});await b;assert.equal(contexts[0].sources.length,0);
+});
+
+
+test('internal nav woosh and ordinary hover stop immediately on focus loss; project hyperlinks alone finish',async()=>{
+ const {audio,window,document,contexts}=await setup();await audio.startBg();await audio.playWoosh(.75);await audio.playOnce(audio.hoverSrc,.35);await audio.playProjectLinkWoosh(.75);
+ const main=contexts[0],link=contexts[1];assert.equal(main.sources.length,3);assert.equal(link.sources.length,1);
+ window.dispatchEvent(new Event('blur'));assert.ok(main.sources.slice(1).every(s=>s.stopped));assert.equal(main.state,'suspended');assert.equal(link.sources[0].stopped,undefined);assert.equal(link.state,'running');
+ window.dispatchEvent(new Event('focus'));assert.equal(main.sources.length,3);assert.equal(main.state,'running');
+ await audio.playWoosh(.75);const internal=main.sources.at(-1);document.hidden=true;document.dispatchEvent(new Event('visibilitychange'));assert.equal(internal.stopped,true);
+ await audio.playWoosh(.75);await audio.playProjectLinkWoosh(.75);assert.equal(main.sources.length,4);assert.equal(link.sources.length,1);
+});
+
+test('pending internal navigation decode cannot start on return; stale outbound click decode is also discarded',async()=>{
+ const {audio,window,contexts,decodes,advanceWall}=await setup({deferredDecode:true});const a=audio.playWoosh();await new Promise(setImmediate);window.dispatchEvent(new Event('blur'));window.dispatchEvent(new Event('focus'));decodes.shift()({duration:2});await a;assert.equal(contexts[0].sources.length,0);
+ // Cache is now populated; use another fresh context to test delayed external click.
+ const b=await setup({deferredDecode:true});const request=b.audio.playProjectLinkWoosh();await new Promise(setImmediate);b.window.dispatchEvent(new Event('blur'));b.advanceWall(350);b.decodes.shift()({duration:2});await request;b.window.dispatchEvent(new Event('focus'));assert.equal(b.contexts[0].sources.length,0);
 });

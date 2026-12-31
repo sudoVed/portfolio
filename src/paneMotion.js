@@ -141,6 +141,9 @@ export function connectPaneMotion({ dialog, content, originRect, card, onClosed,
   function onMotionPreference() { if (motionPreference.matches) settleOnViewportChange(); }
 
   win.addEventListener("resize", settleOnViewportChange, { passive: true });
+  // Address-bar changes can resize the visual viewport without a window
+  // resize event. Never animate stale start/end rectangles in that case.
+  win.visualViewport?.addEventListener("resize", settleOnViewportChange, {passive:true});
   doc.addEventListener("visibilitychange", onVisibility);
   motionPreference.addEventListener?.("change", onMotionPreference);
   beginOpen();
@@ -151,6 +154,7 @@ export function connectPaneMotion({ dialog, content, originRect, card, onClosed,
       disposed = true;
       cancelAnimations();
       win.removeEventListener("resize", settleOnViewportChange);
+      win.visualViewport?.removeEventListener("resize", settleOnViewportChange);
       doc.removeEventListener("visibilitychange", onVisibility);
       motionPreference.removeEventListener?.("change", onMotionPreference);
     },
