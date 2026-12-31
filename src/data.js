@@ -54,6 +54,24 @@ export const skills = [
 
 export const projects = [
   {
+    title: "Football Game State Reconstruction",
+    descriptor: "Broadcast footage to a player minimap",
+    body:
+      "Built a recorded-footage pipeline that combines pretrained vision models, pitch calibration, jersey recognition and learned identity recovery. The final system reached 52.04 GS-HOTA on 58 public SoccerNet validation clips, with 94.9% athlete detection recall, 0.52 m median pitch localisation error and 87.3% less high-frequency map jitter.",
+    tags: ["Python", "PyTorch", "OpenCV", "YOLOX", "OSNet", "Computer Vision"],
+    href: "https://github.com/sudoVed/football-game-state-reconstruction",
+    visual: "football",
+  },
+  {
+    title: "CNC Tool Wear Prediction",
+    descriptor: "Forecasting incremental cutter wear",
+    body:
+      "Used public NASA / UC Berkeley milling data to predict wear growth, rather than the already-known cumulative wear. Benchmarked 63 configurations with nested grouped validation, combining an adaptive wear curve with Ridge residual learning. The model achieved 0.0296 mm MAE and 0.588 R² across 130 held-out-tool measurement transitions.",
+    tags: ["Python", "scikit-learn", "SciPy", "pandas", "Regression"],
+    href: "https://github.com/sudoVed/cnc-tool-wear-prediction",
+    visual: "cnc",
+  },
+  {
     title: "STRIDE - RL Quadruped Locomotion",
     descriptor: "",
     body:
@@ -91,14 +109,4 @@ export const projects = [
     href: "https://github.com/sudoVed/autonomous-mobile-robot",
     visual: "robot",
   },
-  {
-    title: "Chat Application",
-    descriptor: "",
-    body:
-      "A real-time chat application with WebSocket-based messaging, user authentication, and persistent message history with SQL. The focus is reliable state synchronization across backend and frontend keeping privacy in mind.",
-    tags: ["WebSockets", "Authentication", "Real-Time", "State Sync"],
-    href: "",
-    visual: "chat",
-  },
-
 ];
