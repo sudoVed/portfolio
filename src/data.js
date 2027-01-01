@@ -117,9 +117,9 @@ export const projects = [
           "High-frequency map jitter vs prior unsmoothed hybrid"
         ]
       ],
-      "evaluation": "On 43,500 input frames (41,286 scored), identity recovery raised GS-HOTA from 51.19 to 52.04 and association accuracy from 67.84 to 70.10. It merged 111 fragmented IDs without changing other fields. GS-HOTA combines detection, localization and identity.",
-      "challenges": "The public camera model improved pitch localization. Learned links reduced fragmentation but increased mixed-identity contamination by 1,290 observations. Jersey recognition and long occlusions remain difficult.",
-      "limits": "Uses pretrained detector, camera, OCR and appearance models. Repeated public validation, not the private challenge leaderboard or a live score; no full-match identity claim.",
+      "evaluation": "On 58 clips, identity recovery raised strict GS-HOTA from 51.19 to 52.04. Known match-kit inputs increased team accuracy from 91.8% to 96.4% and strict GS-HOTA from 52.72 to 54.03 on a separate paired 46-clip evaluation. With jersey checks disabled, the assisted score was 75.03 (diagnostic only).",
+      "challenges": "Jersey recognition, occlusions and mixed-identity tracks remain difficult. Visual audit found an apparent outfield team-label reversal in SNGS-092; official scores retain the original annotations.",
+      "limits": "Pretrained vision components; public development validation, not the private challenge leaderboard or a live score. Kit-assisted results require operator references and are separate from the unassisted benchmark. No full-match identity claim.",
       "caption": "Anonymised pitch-only output from a selected validation clip. No original broadcast footage."
     },
   },
@@ -357,3 +357,6 @@ export function getSkillProjects(skill) {
     .filter(project => Object.hasOwn(project.evidence, skill))
     .map(project => ({ project, note: project.evidence[skill] }));
 }
+
+
+
